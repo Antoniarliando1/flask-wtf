@@ -57,7 +57,7 @@ class FlaskForm(Form):
                     elif request.form:
                         return request.form
                     elif request.is_json:
-                        return ImmutableMultiDict(request.get_json())
+                        return ImmutableMultiDict(_json_formdata(request.get_json()))
 
                 return None
 
@@ -125,3 +125,40 @@ def _is_submitted():
     """
 
     return bool(request) and request.method in SUBMIT_METHODS
+
+
+def _json_formdata(data):
+    """Convert a JSON body to form data items.
+
+    Form fields expect string values (or a bool for a checkbox field), so
+    JSON values are normalized to that shape instead of being passed
+    through as-is. A body that is not a JSON object provides no fields.
+    ``None`` becomes an empty string, numbers become their string form,
+    and nested objects or arrays are dropped rather than handed to a
+    field as its value. A top-level array value provides one item per
+    element, as a repeated form field would.
+    """
+    if not isinstance(data, dict):
+        return ()
+
+    items = []
+
+    for key, value in data.items():
+        values = value if isinstance(value, list) else [value]
+
+        for item in values:
+            if isinstance(item, (dict, list)):
+                continue
+
+            if item is None:
+                item = ""
+            elif isinstance(item, bool):
+                pass
+            elif isinstance(item, (int, float)):
+                # Keep zero falsy for a checkbox field, whose false values
+                # do not include the string "0".
+                item = False if item == 0 else str(item)
+
+            items.append((key, item))
+
+    return items

@@ -2,9 +2,12 @@ from io import BytesIO
 
 from flask import json
 from flask import request
+import pytest
+from wtforms import BooleanField
 from wtforms import FileField
 from wtforms import HiddenField
 from wtforms import IntegerField
+from wtforms import SelectMultipleField
 from wtforms import StringField
 from wtforms.validators import DataRequired
 from wtforms.widgets import HiddenInput
@@ -128,3 +131,93 @@ def test_set_default_message_language(app, client):
 
     client.post("/default", data={"name": "  "})
     client.post("/es", data={"name": "  "})
+
+
+class JsonForm(FlaskForm):
+    class Meta:
+        csrf = False
+
+    name = StringField(validators=[DataRequired()])
+    admin = BooleanField()
+    age = IntegerField()
+    tags = SelectMultipleField(choices=["a", "b"])
+
+
+@pytest.mark.parametrize("body", ['["name"]', '"name"', "42", "null"])
+def test_populate_from_json_non_object(app, client, body):
+    @app.route("/", methods=["POST"])
+    def index():
+        form = JsonForm()
+        assert not form.validate()
+        assert "name" in form.errors
+        return ""
+
+    response = client.post("/", data=body, content_type="application/json")
+    assert response.status_code == 200
+
+
+def test_populate_from_json_null_and_nested(app, client):
+    @app.route("/", methods=["POST"])
+    def index():
+        form = JsonForm()
+        assert form.admin.data is False
+        assert not form.validate()
+        assert "name" in form.errors
+        return ""
+
+    client.post(
+        "/",
+        data=json.dumps({"name": {"$gt": ""}, "admin": None}),
+        content_type="application/json",
+    )
+
+
+def test_populate_from_json_scalars_and_list(app, client):
+    @app.route("/", methods=["POST"])
+    def index():
+        form = JsonForm()
+        assert form.validate()
+        assert form.name.data == "json"
+        assert form.admin.data is True
+        assert form.age.data == 3
+        assert form.tags.data == ["a", "b"]
+        return ""
+
+    client.post(
+        "/",
+        data=json.dumps(
+            {"name": "json", "admin": True, "age": 3, "tags": ["a", "b"]}
+        ),
+        content_type="application/json",
+    )
+
+
+def test_populate_from_json_fractional_integer(app, client):
+    @app.route("/", methods=["POST"])
+    def index():
+        form = JsonForm()
+        assert not form.validate()
+        assert "age" in form.errors
+        return ""
+
+    client.post(
+        "/",
+        data=json.dumps({"name": "json", "age": 3.9}),
+        content_type="application/json",
+    )
+
+
+def test_populate_from_json_zero(app, client):
+    @app.route("/", methods=["POST"])
+    def index():
+        form = JsonForm()
+        assert form.validate()
+        assert form.admin.data is False
+        assert form.age.data == 0
+        return ""
+
+    client.post(
+        "/",
+        data=json.dumps({"name": "json", "admin": 0, "age": 0}),
+        content_type="application/json",
+    )

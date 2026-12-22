@@ -8,6 +8,10 @@ Unreleased
 
 - Require Flask >= 3.0, Werkzeug >= 3.0, WTForms >= 3.0 and
   ItsDangerous >= 2.1.2.
+- Normalize JSON request bodies before populating a form. A body that
+  is not a JSON object no longer raises an error, ``null`` no longer
+  counts as a checked checkbox, and nested objects are no longer
+  passed to fields as their value.
 
 Version 1.3.0
 -------------
